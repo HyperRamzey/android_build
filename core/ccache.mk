@@ -38,7 +38,16 @@ ifneq ($(filter-out false,$(USE_CCACHE)),)
   # implies that __DATE__ and __TIME__ are not critical for functionality.
   # Ignore include file modification time since it will depend on when
   # the repo was checked out
-  CCACHE_SLOPPINESS := time_macros,include_file_mtime,file_macro
+  #
+  # LOCAL (Derp, 2026-12-10): this variable OVERRIDES sloppiness in the cache's
+  # $CCACHE_DIR/ccache.conf (environment beats the config file in ccache 4), so
+  # the shared-cache tuning in hm_mod/ccache.conf.canonical is dead unless it is
+  # spelled here too. Added include_file_ctime (a repo sync recreates files and
+  # moves ctime as well as mtime) and file_stat_matches(_ctime) (trust stat data
+  # for unchanged headers instead of re-hashing every include on every compile;
+  # false-hit risk only if content changes while size AND mtime stay identical).
+  # Dropped file_macro: ccache removed it in 3.7.6 (4.x has no such option).
+  CCACHE_SLOPPINESS := time_macros,include_file_mtime,include_file_ctime,file_stat_matches,file_stat_matches_ctime
 
   # Turn all preprocessor absolute paths into relative paths.
   # Fixes absolute paths in preprocessed source due to use of -g.
@@ -47,9 +56,9 @@ ifneq ($(filter-out false,$(USE_CCACHE)),)
   # on a workstation.
   CCACHE_BASEDIR := /
 
-  # Workaround for ccache with clang.
-  # See http://petereisentraut.blogspot.com/2011/09/ccache-and-clang-part-2.html
-  CCACHE_CPP2 := true
+  # LOCAL (Derp, 2026-12-10): CCACHE_CPP2 was removed in ccache 4.12 (the
+  # run_second_cpp option no longer exists); it was ignored here and is dropped
+  # so the build environment matches what ccache actually reads.
 
   ifndef CC_WRAPPER
     CC_WRAPPER := $(CCACHE_EXEC)
