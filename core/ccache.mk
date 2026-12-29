@@ -30,31 +30,28 @@
 # the CCACHE_EXEC environment variable to the path to your ccache executable.
 ifneq ($(CCACHE_EXEC),)
 ifneq ($(filter-out false,$(USE_CCACHE)),)
-  # The default check uses size and modification time, causing false misses
-  # since the mtime depends when the repo was checked out
-  CCACHE_COMPILERCHECK ?= content
+  # LOCAL (Derp, 2026-12-29): pinned prebuilt clang-r563880c and Neutron Clang 24
+  # stay static between rebuilds; mtime avoids re-hashing the ~150 MB clang binary
+  # on inode-cache misses (verified 2x faster hits on RAID-5).
+  CCACHE_COMPILERCHECK ?= mtime
 
   # See man page, optimizations to get more cache hits
   # implies that __DATE__ and __TIME__ are not critical for functionality.
   # Ignore include file modification time since it will depend on when
   # the repo was checked out
   #
-  # LOCAL (Derp, 2026-12-10): this variable OVERRIDES sloppiness in the cache's
+  # LOCAL (Derp, 2026-12-10 / 2026-12-29): this variable OVERRIDES sloppiness in
   # $CCACHE_DIR/ccache.conf (environment beats the config file in ccache 4), so
   # the shared-cache tuning in hm_mod/ccache.conf.canonical is dead unless it is
-  # spelled here too. Added include_file_ctime (a repo sync recreates files and
-  # moves ctime as well as mtime) and file_stat_matches(_ctime) (trust stat data
-  # for unchanged headers instead of re-hashing every include on every compile;
-  # false-hit risk only if content changes while size AND mtime stay identical).
+  # spelled here too. Includes include_file_ctime, file_stat_matches(_ctime), and
+  # locale (ignore LANG/LC_ALL diffs across interactive/SSH/CI shells).
   # Dropped file_macro: ccache removed it in 3.7.6 (4.x has no such option).
-  CCACHE_SLOPPINESS := time_macros,include_file_mtime,include_file_ctime,file_stat_matches,file_stat_matches_ctime
+  CCACHE_SLOPPINESS ?= time_macros,include_file_mtime,include_file_ctime,file_stat_matches,file_stat_matches_ctime,locale
 
-  # Turn all preprocessor absolute paths into relative paths.
-  # Fixes absolute paths in preprocessed source due to use of -g.
-  # We don't really use system headers much so the rootdir is
-  # fine; ensures these paths are relative for all Android trees
-  # on a workstation.
-  CCACHE_BASEDIR := /
+  # Turn in-tree preprocessor absolute paths into relative paths without rewriting
+  # system or external toolchain headers (ccache 4.14 manual explicitly warns
+  # against CCACHE_BASEDIR=/).
+  CCACHE_BASEDIR ?= $(abspath .)
 
   # LOCAL (Derp, 2026-12-10): CCACHE_CPP2 was removed in ccache 4.12 (the
   # run_second_cpp option no longer exists); it was ignored here and is dropped
